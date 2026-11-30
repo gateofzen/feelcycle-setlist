@@ -549,9 +549,38 @@ const esc = s => (s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;
  * SoundCloud は日本語表記では検索できないため、英語表記を優先して使う
  * （english_names.py が付与する titleEn / artistEn）。
  */
+/**
+ * SoundCloud 検索用に、曲名から「版」の表記を落とす。
+ *
+ * セットリストに `FADE (TOO BIASED Remix)` のようなリミックス版が
+ * 入っていると、そのまま検索しても他のリミックスが出てこない。
+ * 欲しいのは原曲名での検索なので、版を示す括弧や
+ * 「曲名 - ○○ Remix」の後ろを削る。
+ *
+ * 括弧の中に版を示す語がある場合だけ落とすので、
+ * `Runaway (U & I)` のような本来の副題は残る。
+ */
+const VER_WORD = /\b(re-?mix(es)?|mix|edit|version|ver|bootleg|rework|flip|vip|dub|remaster(ed)?|instrumental|acoustic|live|radio|extended|original|club|cover|from|feat\.?|ft\.?|featuring|vs\.?|versus|presents|pres\.?)\b/i;
+// `(with ○○)` は共演者なので落とすが、`(A Deal With God)` は残したい
+const WITH_HEAD = /^[([{]\s*(with|w\/)\b/i;
+
+function baseTitle(t){
+  let s = t || '';
+  s = s.replace(/[([{][^)\]}]*[)\]}]/g,
+    m => (VER_WORD.test(m) || WITH_HEAD.test(m)) ? ' ' : m);
+  s = s.replace(/\s[-–—]\s[^-–—]*$/, m => VER_WORD.test(m) ? ' ' : m);
+  s = s.replace(/\s+/g, ' ').trim();
+  return s || (t || '').trim();
+}
+
+function baseArtist(a){
+  const s = (a || '').replace(/\s*\b(feat\.?|ft\.?|featuring)\b.*$/i, '').trim();
+  return s || (a || '').trim();
+}
+
 function scQuery(s){
-  const t = s.titleEn || s.title || '';
-  const a = s.artistEn || s.artist || '';
+  const t = baseTitle(s.titleEn || s.title || '');
+  const a = baseArtist(s.artistEn || s.artist || '');
   return `${t} ${a} remix`.trim();
 }
 function scUrl(s){
