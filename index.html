@@ -157,6 +157,10 @@ dialog::backdrop{background:rgba(11,8,16,.78)}
 .trk-link{text-align:left;font:inherit;padding:1px 3px;border-radius:4px;
   border:1px solid transparent;border-bottom:1px dotted var(--line)}
 .trk-link:hover{background:var(--surface-2);border-color:var(--focus)}
+.trk-links{display:flex;gap:11px;margin-top:5px;font-size:11.5px;flex-wrap:wrap}
+.trk-links a{color:var(--muted);text-decoration:none;
+  border-bottom:1px solid var(--line);padding-bottom:1px}
+.trk-links a:hover{color:var(--ink);border-color:var(--focus)}
 .art-link{font:inherit;color:inherit;text-align:left;padding:0;
   border-bottom:1px dotted var(--line)}
 .art-link:hover{color:var(--ink);border-bottom-color:var(--focus)}
@@ -332,7 +336,7 @@ const disp = t => {
   return s ? [s._dt, s._da] : [t.title, t.artist];
 };
 const audio = new Audio();
-let playingBtn = null;
+let playingSrc = null;
 
 // ------------------------------------------------------------ BPM の見せ方
 const BANDS = [
@@ -540,6 +544,7 @@ function render(){
     box.insertAdjacentHTML('beforeend',
       `<p class="empty">ほか ${out.length-300} 曲。語を足すと絞り込めます。</p>`);
   }
+  syncPlay();
 }
 
 const esc = s => (s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -756,6 +761,15 @@ function openProgram(id){
         <button class="art-link" data-artist="${esc(da)}"
                 title="このアーティストの曲を一覧する">${esc(da)}</button>
         ${t.actions?`<div class="act">${esc(t.position)}　${esc(t.actions)}</div>`:''}
+        <div class="trk-links">
+          ${t.appleUrl?`<a href="${esc(t.appleUrl)}"
+             target="_blank" rel="noopener">Apple Music</a>`:''}
+          ${t.ytUrl?`<a href="${esc(t.ytUrl)}"
+             target="_blank" rel="noopener">YouTube</a>`:''}
+          <a href="${esc(scUrl({titleEn:dt, artistEn:da}))}"
+             data-scq="${esc(scQuery({titleEn:dt, artistEn:da}))}"
+             target="_blank" rel="noopener">SoundCloud</a>
+        </div>
       </span>
       ${song
         ? `<span class="bpm" style="background:${bpmColor(song)}">${song}</span>`
@@ -768,6 +782,7 @@ function openProgram(id){
   document.getElementById('dlgLinks').innerHTML =
     (p.playlistUrl?`<a href="${esc(p.playlistUrl)}" target="_blank" rel="noopener">Apple Musicで聴く</a>`:'')+
     (p.reportUrl?`<a href="${esc(p.reportUrl)}" target="_blank" rel="noopener">FEELCYCLISTのレポート</a>`:'');
+  syncPlay();
   document.getElementById('dlg').showModal();
 }
 
@@ -800,18 +815,41 @@ function jumpTo(query){
 }
 
 // ------------------------------------------------------------ 試聴
+/**
+ * 再生中かどうかは曲（src）で覚える。ボタンのDOMを覚えていると、
+ * 画面を描き直した時点で参照先が消え、鳴ったまま止められなくなる。
+ * 描き直すたびに syncPlay() を呼んでボタンの見た目を合わせ直す。
+ */
+function syncPlay(){
+  let found = false;
+  document.querySelectorAll('.play').forEach(b=>{
+    const on = !!playingSrc && b.dataset.src === playingSrc;
+    if (on) found = true;
+    b.dataset.on = on ? 'true' : 'false';
+    b.textContent = on ? '■' : '▶';
+  });
+  // 止める手段が画面から消えたときは、鳴らしっぱなしにしない
+  if (playingSrc && !found){ audio.pause(); playingSrc = null; }
+}
+
+function stopPlay(){
+  audio.pause();
+  playingSrc = null;
+  syncPlay();
+}
+
 function togglePlay(btn){
   const src = btn.dataset.src;
   if (!src) return;
-  if (playingBtn === btn){ audio.pause(); btn.dataset.on='false'; btn.textContent='▶';
-    playingBtn=null; return; }
-  if (playingBtn){ playingBtn.dataset.on='false'; playingBtn.textContent='▶'; }
-  audio.src = src; audio.play().catch(()=>{});
-  btn.dataset.on='true'; btn.textContent='■'; playingBtn = btn;
+  if (playingSrc === src){ stopPlay(); return; }
+  audio.src = src;
+  audio.play().catch(()=>{});
+  playingSrc = src;
+  syncPlay();
 }
-audio.addEventListener('ended',()=>{
-  if (playingBtn){ playingBtn.dataset.on='false'; playingBtn.textContent='▶'; playingBtn=null; }
-});
+audio.addEventListener('ended', ()=>{ playingSrc = null; syncPlay(); });
+// セットリストを閉じたときもボタンの状態を合わせ直す
+document.getElementById('dlg').addEventListener('close', syncPlay);
 
 // ------------------------------------------------------------ 照合タブ
 function runMatch(){
